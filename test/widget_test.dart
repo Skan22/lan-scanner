@@ -1,0 +1,43 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:lan_scanner/controllers/scan_controller.dart';
+import 'package:lan_scanner/engine/network_scanner.dart';
+import 'package:lan_scanner/main.dart';
+import 'package:lan_scanner/models/device_event.dart';
+import 'package:lan_scanner/views/device_detail_view.dart';
+import 'package:material_ui/material_ui.dart';
+
+void main() {
+  testWidgets('onboarding, then a scan fills the device list', (tester) async {
+    final controller = ScanController(scanner: DemoScanner());
+    await tester.pumpWidget(LanScannerApp(controller: controller));
+
+    expect(find.text('Who is on my network?'), findsOneWidget);
+    await tester.tap(find.text('Start my first scan'));
+    await tester.pump(const Duration(seconds: 2)); // the demo scan takes ~0.7 s
+    await tester.pumpAndSettle();
+
+    expect(find.text('Samsung-TV'), findsOneWidget);
+    expect(find.text('Sarras-iPhone'), findsOneWidget);
+    expect(find.text('4'), findsOneWidget); // 4 online
+  });
+
+  testWidgets('device detail: hidden MAC is said in words, rename shows the new name', (tester) async {
+    final controller = ScanController(scanner: DemoScanner());
+    await controller.applyResult(
+        const ScanResult(cidr: '192.168.1.0/24', ssid: 'Test', hosts: [FoundHost(ip: '192.168.1.10', hostname: 'Samsung-TV')]),
+        DateTime(2026, 1, 1));
+    final id = controller.devices.single.id;
+    await tester.pumpWidget(MaterialApp(home: DeviceDetailScreen(deviceId: id, controller: controller)));
+
+    expect(find.text('Hidden by Android'), findsOneWidget);
+    await tester.tap(find.text('Rename'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Living room TV');
+    await tester.pump();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Living room TV'), findsWidgets);
+    expect(controller.events.first.type, EventType.renamed);
+  });
+}
