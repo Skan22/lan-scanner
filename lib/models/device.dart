@@ -1,3 +1,5 @@
+import 'device_type.dart';
+
 /// A machine seen on the network. Fields change as new scans see it.
 class Device {
   Device({
@@ -12,6 +14,8 @@ class Device {
     this.isOnline = true,
     this.isNew = false,
     this.trusted = false,
+    this.openPorts = const [],
+    this.latencyMs,
   });
 
   /// Stable key across scans: the MAC when we have it, else the hostname, else the IP.
@@ -29,10 +33,15 @@ class Device {
   bool isOnline;
   bool isNew; // amber until the user opens it
   bool trusted; // "It's mine": never alerted
+  List<int> openPorts; // from the last scan that saw it
+  int? latencyMs; // answer time in the last scan that saw it
   int missedScans = 0; // scans in a row without an answer; memory only (all devices start offline)
 
   /// The naming ladder: the best name we know.
   String get name => label ?? hostname ?? vendor ?? ip;
+
+  DeviceType typeOn(String? gatewayIp) => DeviceType.classify(
+      isGateway: ip == gatewayIp, hostname: hostname, vendor: vendor, openPorts: openPorts);
 
   /// Phones pick a random "private" MAC per network: its 2nd hex digit is 2, 6, A or E. No vendor then.
   bool get hasPrivateMac => mac != null && mac!.length > 1 && '26AE'.contains(mac![1].toUpperCase());
@@ -53,6 +62,8 @@ class Device {
         'is_online': isOnline ? 1 : 0,
         'is_new': isNew ? 1 : 0,
         'trusted': trusted ? 1 : 0,
+        'open_ports': openPorts.join(','),
+        'latency_ms': latencyMs,
       };
 
   factory Device.fromMap(Map<String, Object?> m) => Device(
@@ -67,6 +78,8 @@ class Device {
         isOnline: m['is_online'] == 1,
         isNew: m['is_new'] == 1,
         trusted: m['trusted'] == 1,
+        openPorts: [for (final p in ((m['open_ports'] as String?) ?? '').split(',')) ?int.tryParse(p)],
+        latencyMs: m['latency_ms'] as int?,
       );
 }
 

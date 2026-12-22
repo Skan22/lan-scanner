@@ -13,7 +13,7 @@ class DeviceRepository {
     final f = factory ?? databaseFactory;
     final dbPath = path ?? '${await f.getDatabasesPath()}/lan_scanner.db';
     final db = await f.openDatabase(dbPath,
-        options: OpenDatabaseOptions(version: 1, onCreate: (db, _) => createTables(db)));
+        options: OpenDatabaseOptions(version: 2, onCreate: (db, _) => createTables(db), onUpgrade: _upgrade));
     return DeviceRepository(db);
   }
 
@@ -21,7 +21,8 @@ class DeviceRepository {
     await db.execute('''CREATE TABLE devices(
       id TEXT PRIMARY KEY, ip TEXT NOT NULL, mac TEXT, hostname TEXT, vendor TEXT, label TEXT,
       first_seen INTEGER NOT NULL, last_seen INTEGER NOT NULL,
-      is_online INTEGER NOT NULL, is_new INTEGER NOT NULL, trusted INTEGER NOT NULL DEFAULT 0)''');
+      is_online INTEGER NOT NULL, is_new INTEGER NOT NULL, trusted INTEGER NOT NULL DEFAULT 0,
+      open_ports TEXT, latency_ms INTEGER)''');
     await db.execute('''CREATE TABLE scans(
       id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, cidr TEXT NOT NULL, found INTEGER NOT NULL)''');
     await db.execute('''CREATE TABLE sightings(
@@ -31,7 +32,37 @@ class DeviceRepository {
       id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT NOT NULL, at INTEGER NOT NULL,
       device_id TEXT, detail TEXT)''');
     await db.execute('CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT NOT NULL)');
+    await db.execute(_createOutbox);
   }
+
+  /// Scans waiting to be sent to the hub, oldest first.
+  static const _createOutbox = 'CREATE TABLE outbox(id INTEGER PRIMARY KEY AUTOINCREMENT, payload TEXT NOT NULL)';
+
+  /// v1 (app 1.0.0) → v2 (app 1.1.0): keeps every device, name and event already on the phone.
+  static Future<void> _upgrade(Database db, int from, int to) async {
+    if (from < 2) {
+      await db.execute('ALTER TABLE devices ADD COLUMN open_ports TEXT');
+      await db.execute('ALTER TABLE devices ADD COLUMN latency_ms INTEGER');
+      await db.execute(_createOutbox);
+    }
+  }
+
+  static const maxOutbox = 200;
+
+  /// Queues one scan; when the hub stays away too long the oldest scans are dropped.
+  Future<void> addToOutbox(String payload) => db.transaction((txn) async {
+        await txn.insert('outbox', {'payload': payload});
+        await txn.rawDelete(
+            'DELETE FROM outbox WHERE id NOT IN (SELECT id FROM outbox ORDER BY id DESC LIMIT $maxOutbox)');
+      });
+
+  Future<List<({int id, String payload})>> loadOutbox() async => [
+        for (final row in await db.query('outbox', orderBy: 'id'))
+          (id: row['id'] as int, payload: row['payload'] as String),
+      ];
+
+  Future<void> removeFromOutbox(int id) => db.delete('outbox', where: 'id = ?', whereArgs: [id]);
+  Future<void> clearOutbox() => db.delete('outbox');
 
   Future<List<Device>> loadDevices() async =>
       (await db.query('devices')).map(Device.fromMap).toList();

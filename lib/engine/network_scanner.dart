@@ -7,23 +7,31 @@ import 'prober.dart';
 import 'subnet.dart';
 
 class FoundHost {
-  const FoundHost({required this.ip, this.mac, this.hostname, this.vendor});
+  const FoundHost({required this.ip, this.mac, this.hostname, this.vendor, this.openPorts = const [], this.latencyMs});
   final String ip;
   final String? mac;
   final String? hostname;
   final String? vendor;
+  final List<int> openPorts;
+  final int? latencyMs;
+
+  FoundHost named(String name) => FoundHost(
+      ip: ip, mac: mac, vendor: vendor, hostname: name, openPorts: openPorts, latencyMs: latencyMs);
 }
 
 class ScanResult {
-  const ScanResult({required this.cidr, required this.ssid, required this.hosts});
+  const ScanResult({required this.cidr, required this.ssid, required this.hosts, this.ownIp, this.gatewayIp});
   final String cidr;
   final String ssid;
   final List<FoundHost> hosts;
+  final String? ownIp; // this phone
+  final String? gatewayIp; // the router
 }
 
 class NoWifiException implements Exception {}
 
 typedef Progress = void Function(int done, int total);
+typedef Found = void Function(String ip);
 
 /// One full scan: find our subnet → sweep it → read MACs → name each host.
 class NetworkScanner {
@@ -32,7 +40,7 @@ class NetworkScanner {
   final NamingLadder naming;
   final Prober prober;
 
-  Future<ScanResult> scan(Progress onProgress) async {
+  Future<ScanResult> scan(Progress onProgress, {Found? onFound}) async {
     final info = NetworkInfo();
     final String ip;
     String? gateway;
@@ -58,24 +66,31 @@ class NetworkScanner {
     final rawSsid = (await info.getWifiName())?.replaceAll('"', '');
     final ssid = (rawSsid == null || rawSsid.isEmpty || rawSsid == '<unknown ssid>') ? 'Wi-Fi' : rawSsid;
 
-    final hosts = await scanSubnet(subnet, onProgress);
-    return ScanResult(cidr: subnet.cidr, ssid: ssid, hosts: nameOwnHosts(hosts, ownIp: ip, gateway: gateway));
+    final hosts = await scanSubnet(subnet, onProgress, onFound: onFound);
+    return ScanResult(
+      cidr: subnet.cidr,
+      ssid: ssid,
+      hosts: nameOwnHosts(hosts, ownIp: ip, gateway: gateway),
+      ownIp: ip,
+      gatewayIp: gateway,
+    );
   }
 
   /// The two devices we can always recognise: this phone, and the router (the Wi-Fi's gateway).
   static List<FoundHost> nameOwnHosts(List<FoundHost> hosts, {required String ownIp, String? gateway}) => [
         for (final h in hosts)
           if (h.ip == ownIp)
-            FoundHost(ip: h.ip, mac: h.mac, vendor: h.vendor, hostname: 'This phone')
+            h.named('This phone')
           else if (h.ip == gateway)
             // Never just "Router": the name is the device's identity, and every network has a router.
-            FoundHost(ip: h.ip, mac: h.mac, vendor: h.vendor, hostname: 'Router (${h.hostname ?? h.ip})')
+            h.named('Router (${h.hostname ?? h.ip})')
           else
             h,
       ];
 
-  Future<List<FoundHost>> scanSubnet(SubnetCalculator subnet, Progress onProgress) async {
-    final alive = await prober.sweep(subnet.hosts(), onProgress: onProgress);
+  Future<List<FoundHost>> scanSubnet(SubnetCalculator subnet, Progress onProgress, {Found? onFound}) async {
+    final alive = await prober.sweep(subnet.hosts(), onProgress: onProgress, onFound: onFound);
+    final inspecting = Future.wait(alive.map(prober.inspect)); // runs while the names are looked up
     final macs = await Prober.readArpTable();
     await AndroidNet.multicastLock(true);
     final Map<String, String> names;
@@ -84,9 +99,17 @@ class NetworkScanner {
     } finally {
       await AndroidNet.multicastLock(false);
     }
+    final details = await inspecting;
     return [
-      for (final ip in alive)
-        FoundHost(ip: ip, mac: macs[ip], hostname: names[ip], vendor: naming.vendorFor(macs[ip])),
+      for (final (i, ip) in alive.indexed)
+        FoundHost(
+          ip: ip,
+          mac: macs[ip],
+          hostname: names[ip],
+          vendor: naming.vendorFor(macs[ip]),
+          openPorts: details[i].openPorts,
+          latencyMs: details[i].latencyMs,
+        ),
     ];
   }
 }
@@ -98,10 +121,10 @@ class DemoScanner implements NetworkScanner {
   final List<FoundHost> hosts;
 
   static const demoHosts = [
-    FoundHost(ip: '192.168.1.1', vendor: 'TP-Link', mac: '50:C7:BF:12:34:56'),
-    FoundHost(ip: '192.168.1.10', hostname: 'Samsung-TV'),
-    FoundHost(ip: '192.168.1.23', hostname: 'Sarras-iPhone'),
-    FoundHost(ip: '192.168.1.42', hostname: 'DESKTOP-OFFICE'),
+    FoundHost(ip: '192.168.1.1', vendor: 'TP-Link', mac: '50:C7:BF:12:34:56', openPorts: [53, 80], latencyMs: 2),
+    FoundHost(ip: '192.168.1.10', hostname: 'Samsung-TV', openPorts: [8080], latencyMs: 9),
+    FoundHost(ip: '192.168.1.23', hostname: 'Sarras-iPhone', openPorts: [62078], latencyMs: 24),
+    FoundHost(ip: '192.168.1.42', hostname: 'DESKTOP-OFFICE', openPorts: [139, 445], latencyMs: 4),
   ];
 
   @override
@@ -110,15 +133,17 @@ class DemoScanner implements NetworkScanner {
   Prober get prober => Prober();
 
   @override
-  Future<ScanResult> scan(Progress onProgress) async {
+  Future<ScanResult> scan(Progress onProgress, {Found? onFound}) async {
     for (var i = 1; i <= 254; i += 23) {
       await Future<void>.delayed(const Duration(milliseconds: 60));
       onProgress(i, 254);
+      final step = i ~/ 23;
+      if (step.isEven && step ~/ 2 < hosts.length) onFound?.call(hosts[step ~/ 2].ip);
     }
     onProgress(254, 254);
-    return ScanResult(cidr: '192.168.1.0/24', ssid: 'Dar_WiFi 5G (demo)', hosts: hosts);
+    return ScanResult(cidr: '192.168.1.0/24', ssid: 'Dar_WiFi 5G (demo)', hosts: hosts, gatewayIp: '192.168.1.1');
   }
 
   @override
-  Future<List<FoundHost>> scanSubnet(SubnetCalculator subnet, Progress onProgress) async => hosts;
+  Future<List<FoundHost>> scanSubnet(SubnetCalculator subnet, Progress onProgress, {Found? onFound}) async => hosts;
 }
