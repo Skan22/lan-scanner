@@ -9,7 +9,11 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <!-- Android 17+: needed to reach other devices on the LAN -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+    <!-- The LAN Scanner Hub is a PC on the same Wi-Fi: plain HTTP, no certificate for a local address.
+         No backup: the database holds the hub token and must stay on this phone. -->
     <application
+        android:usesCleartextTraffic="true"
+        android:allowBackup="false"
         android:label="LAN Scanner"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">

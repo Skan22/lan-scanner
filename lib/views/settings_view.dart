@@ -1,18 +1,21 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../controllers/scan_controller.dart';
-import '../main.dart';
+import '../controllers/hub_controller.dart';
+import 'hub_activity_view.dart';
+import 'hub_settings_view.dart';
 
 class SettingsScreen extends StatelessWidget {
-  const SettingsScreen({super.key, required this.controller});
+  const SettingsScreen({super.key, required this.controller, required this.hub});
 
   final ScanController controller;
+  final HubController hub;
 
   @override
   Widget build(BuildContext context) {
     final c = controller;
     return Scaffold(
-      appBar: AppBar(title: const Text('Settings'), backgroundColor: indigo, foregroundColor: Colors.white),
+      appBar: AppBar(title: const Text('Settings')),
       body: ListView(
         children: [
           SwitchListTile(
@@ -31,6 +34,28 @@ class SettingsScreen extends StatelessWidget {
             onChanged: c.setNotifications,
             title: const Text('New device alerts'),
             subtitle: const Text('Notify me when an unknown device joins.'),
+          ),
+          SwitchListTile(
+            value: Theme.of(context).brightness == Brightness.dark,
+            onChanged: c.setDarkMode,
+            title: const Text('Dark mode'),
+          ),
+          ListTile(
+            leading: Icon(hubIcon(hub.status), color: hubColor(context, hub.status)),
+            title: const Text('Hub'),
+            subtitle: Text(hub.isPaired
+                ? '${hub.hubName} · ${hub.status.label}'
+                : 'Optional: share scans between phones through your own server.'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () =>
+                Navigator.push(context, MaterialPageRoute<void>(builder: (_) => HubSettingsScreen(hub: hub))),
+          ),
+          ListTile(
+            leading: const Icon(Icons.swap_vert),
+            title: const Text('Hub activity'),
+            subtitle: const Text('Live log of requests, answers and alerts.'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => openHubActivity(context, hub),
           ),
           ListTile(
             leading: const Icon(Icons.wifi),
@@ -56,10 +81,12 @@ class SettingsScreen extends StatelessWidget {
               if (ok == true) await c.clearHistory();
             },
           ),
-          const ListTile(
-            leading: Icon(Icons.lock_outline),
-            title: Text('Privacy'),
-            subtitle: Text('No account, no cloud. All data stays on this phone.'),
+          ListTile(
+            leading: const Icon(Icons.lock_outline),
+            title: const Text('Privacy'),
+            subtitle: Text(hub.isPaired
+                ? 'No account, no cloud. Your scans go only to your own hub.'
+                : 'No account, no cloud. All data stays on this phone.'),
           ),
         ],
       ),

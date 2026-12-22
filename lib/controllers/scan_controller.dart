@@ -15,6 +15,9 @@ class ScanController extends ChangeNotifier {
   /// Set by the hub link: called with every finished scan, so it can be uploaded.
   Future<void> Function(ScanResult result, DateTime startedAt, DateTime finishedAt)? onScanFinished;
 
+  /// Set by the hub link: called when the user renames or trusts a device.
+  Future<void> Function(Device device, {String? label, bool? trusted})? onDeviceEdited;
+
   final NetworkScanner scanner;
   final DeviceRepository? repository; // null in the browser: data lives in memory only
   final Future<void> Function(List<Device> devices)? onNewDevices;
@@ -41,6 +44,7 @@ class ScanController extends ChangeNotifier {
   bool notificationsEnabled = true;
   bool scanOnStart = true;
   bool monitoring = false;
+  bool? darkMode; // null = follow the phone
   Timer? _monitorTimer;
 
   Future<void> load() async {
@@ -56,6 +60,7 @@ class ScanController extends ChangeNotifier {
     scanOnStart = await repo.getSetting('scan_on_start') != 'false';
     monitoring = await repo.getSetting('monitoring') == 'true';
     gatewayIp = await repo.getSetting('gateway_ip');
+    darkMode = switch (await repo.getSetting('dark_mode')) { 'true' => true, 'false' => false, _ => null };
     _restartMonitor();
     notifyListeners();
   }
@@ -194,6 +199,7 @@ class ScanController extends ChangeNotifier {
     if (trusted) device.isNew = false;
     await repository?.setTrusted(device);
     notifyListeners();
+    unawaited(onDeviceEdited?.call(device, trusted: trusted));
   }
 
   /// Returns false (and changes nothing) for an empty name or one longer than [maxLabelLength].
@@ -206,6 +212,7 @@ class ScanController extends ChangeNotifier {
     _events.insert(0, event);
     await repository?.rename(device, event);
     notifyListeners();
+    unawaited(onDeviceEdited?.call(device, label: clean));
     return true;
   }
 
@@ -232,6 +239,7 @@ class ScanController extends ChangeNotifier {
   }
 
   Future<void> setNotifications(bool value) => _setting('notifications', value, () => notificationsEnabled = value);
+  Future<void> setDarkMode(bool value) => _setting('dark_mode', value, () => darkMode = value);
   Future<void> setScanOnStart(bool value) => _setting('scan_on_start', value, () => scanOnStart = value);
 
   /// Automatic monitoring: one scan now, then one every [monitorInterval].

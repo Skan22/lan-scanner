@@ -17,6 +17,21 @@ class AndroidNet {
         : (ip: m['ip'] as String, prefix: m['prefix'] as int, gateway: m['gateway'] as String?);
   }
 
+  /// Sends this app's traffic through the Wi-Fi, even when mobile data is the default network.
+  static Future<void> useWifi() async {
+    if (isAndroid) await wifi();
+  }
+
+  /// "Xiaomi 24094RAD4G": how this phone presents itself to the hub.
+  static Future<String?> deviceName() async {
+    if (!isAndroid) return null;
+    try {
+      return await _channel.invokeMethod<String>('deviceName');
+    } on PlatformException {
+      return null;
+    }
+  }
+
   static Future<void> multicastLock(bool on) async {
     if (!isAndroid) return;
     try {

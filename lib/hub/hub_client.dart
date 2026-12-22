@@ -63,7 +63,8 @@ class HubClient {
     if (!const {'http', 'https'}.contains(uri.scheme) || uri.host.isEmpty || uri.host.contains(' ')) {
       throw const FormatException('Enter an address like 192.168.1.20:8000');
     }
-    final typedPort = RegExp(r':\d+$').hasMatch(uri.authority);
+    // Dart drops a typed ":80" because it is the default of http, so look at the text itself.
+    final typedPort = RegExp(r'^\w+://[^/]*:\d+').hasMatch(text);
     return Uri(scheme: uri.scheme, host: uri.host, port: typedPort || uri.scheme == 'https' ? uri.port : 8000);
   }
 
@@ -109,7 +110,7 @@ class HubClient {
 
     final http.Response response;
     try {
-      response = await http.Response.fromStream(await _http.send(request)).timeout(timeout);
+      response = await _http.send(request).then(http.Response.fromStream).timeout(timeout);
     } on TimeoutException {
       record(null, 'No answer in ${timeout.inSeconds} s');
       throw const HubException('The hub did not answer in time.');
