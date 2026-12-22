@@ -1,7 +1,7 @@
+import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:material_ui/material_ui.dart';
 
 import '../controllers/scan_controller.dart';
-import '../main.dart';
 import '../models/device.dart';
 import '../widgets/status_chip.dart';
 
@@ -30,7 +30,7 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen> {
         final device = widget.controller.deviceById(widget.deviceId);
         if (device == null) return const Scaffold(); // just deleted, the page is closing
         return Scaffold(
-          appBar: AppBar(title: Text(device.name), backgroundColor: indigo, foregroundColor: Colors.white),
+          appBar: AppBar(title: Text(device.name)),
           body: ListView(
             padding: const EdgeInsets.all(20),
             children: [
@@ -43,16 +43,22 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen> {
                 ],
               ),
               const SizedBox(height: 20),
+              _DetailRow('Type', device.typeOn(widget.controller.gatewayIp).label),
               _DetailRow('IP address', device.ip),
               _DetailRow('MAC address', device.mac ?? 'Hidden by Android'),
               _DetailRow('Vendor', device.hasPrivateMac ? 'Private address (random MAC)' : device.vendor ?? 'Unknown'),
               _DetailRow('Hostname', device.hostname ?? 'Unknown'),
+              _DetailRow('Latency', device.latencyMs == null ? 'Unknown' : '${device.latencyMs} ms'),
+              _DetailRow('Open ports', device.openPorts.isEmpty ? 'None found' : device.openPorts.join(', ')),
               _DetailRow('First seen', formatDateTime(device.firstSeen)),
               _DetailRow('Last seen', device.isOnline ? 'Now' : formatDateTime(device.lastSeen)),
               _DetailRow('Trusted', device.trusted ? "Yes, it's mine: no alerts" : 'No: alerts when it joins'),
               const SizedBox(height: 24),
               OutlinedButton.icon(
-                onPressed: () => widget.controller.setTrusted(device.id, !device.trusted),
+                onPressed: () {
+                  HapticFeedback.lightImpact();
+                  widget.controller.setTrusted(device.id, !device.trusted);
+                },
                 icon: Icon(device.trusted ? Icons.remove_moderator_outlined : Icons.verified_user_outlined),
                 label: Text(device.trusted ? 'Not mine' : "It's mine"),
               ),
@@ -64,7 +70,6 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen> {
                       onPressed: () => _rename(device),
                       icon: const Icon(Icons.edit),
                       label: const Text('Rename'),
-                      style: FilledButton.styleFrom(backgroundColor: indigo),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -119,7 +124,6 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen> {
                           await widget.controller.rename(device.id, text.text);
                           if (context.mounted) Navigator.pop(context);
                         },
-                  style: FilledButton.styleFrom(backgroundColor: indigo),
                   child: const Text('Save'),
                 ),
               ],
@@ -131,6 +135,14 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen> {
   }
 
   Future<void> _delete() async {
+    if (!await confirmDelete(context) || !mounted) return;
+    Navigator.pop(context);
+    await widget.controller.delete(widget.deviceId);
+  }
+}
+
+/// "Delete device?", also used by the swipe action of the list.
+Future<bool> confirmDelete(BuildContext context) async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -143,10 +155,7 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen> {
         ],
       ),
     );
-    if (ok != true || !mounted) return;
-    Navigator.pop(context);
-    await widget.controller.delete(widget.deviceId);
-  }
+  return ok ?? false;
 }
 
 class _DetailRow extends StatelessWidget {

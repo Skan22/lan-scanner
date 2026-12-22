@@ -1,8 +1,9 @@
+import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:material_ui/material_ui.dart';
 
 import '../controllers/scan_controller.dart';
-import '../main.dart';
 import '../models/device.dart';
+import '../widgets/radar.dart';
 import 'history_view.dart';
 import 'home_view.dart';
 
@@ -19,32 +20,19 @@ class ScanScreen extends StatelessWidget {
     final lastChanges = c.events.take(8).toList();
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Scan'), backgroundColor: indigo, foregroundColor: Colors.white),
+      appBar: AppBar(title: const Text('Scan')),
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
           if (c.noWifi) NoWifiCard(onRetry: c.runScan),
           const SizedBox(height: 8),
           Center(
-            child: SizedBox(
-              width: 160,
-              height: 160,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  SizedBox.expand(
-                    child: CircularProgressIndicator(
-                      value: c.scanning ? progress : 0,
-                      strokeWidth: 10,
-                      color: indigo,
-                      backgroundColor: indigo.withAlpha(25),
-                    ),
-                  ),
-                  Text(
-                    c.scanning ? '${c.progressDone}/${c.progressTotal}' : '${c.onlineCount} online',
-                    style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
-                  ),
-                ],
+            child: Radar(
+              active: c.scanning,
+              progress: progress,
+              child: Text(
+                c.scanning ? '${c.progressDone}/${c.progressTotal}' : '${c.onlineCount} online',
+                style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
               ),
             ),
           ),
@@ -59,10 +47,14 @@ class ScanScreen extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           FilledButton.icon(
-            onPressed: c.scanning ? null : c.runScan,
+            onPressed: c.scanning
+                ? null
+                : () {
+                    HapticFeedback.mediumImpact();
+                    c.runScan();
+                  },
             icon: const Icon(Icons.radar),
             label: Text(c.scanning ? 'Scanning…' : 'Scan now'),
-            style: FilledButton.styleFrom(backgroundColor: indigo, padding: const EdgeInsets.symmetric(vertical: 14)),
           ),
           const SizedBox(height: 24),
           const Text('Latest changes', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
