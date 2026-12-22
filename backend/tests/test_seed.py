@@ -57,7 +57,7 @@ def test_start_prints_url_and_code(tmp_path, monkeypatch, capsys):
     cli.main()
     out = capsys.readouterr().out
     assert "http://192.168.1.5:8123" in out and "654321" in out and "Dar" in out
-    assert started == {"host": "0.0.0.0", "port": 8123, "access_log": False}
+    assert started == {"host": "0.0.0.0", "port": 8123, "access_log": False, "log_level": "warning"}
 
 
 def test_code_is_random_with_six_digits_when_not_set(monkeypatch):

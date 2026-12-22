@@ -37,8 +37,8 @@ def main() -> None:
     print(f"  API docs:     {urls[0]}/docs   (API: {API})")
     print("  The phone must be on the same Wi-Fi. Stop with Ctrl+C.")
     print("=" * 56, flush=True)
-    # access_log off: the WebSocket URL contains the token, it must not end up in a log.
-    uvicorn.run(create_app(settings), host="0.0.0.0", port=settings.port, access_log=False)
+    # Warnings only: uvicorn writes the WebSocket URL at "info", and that URL contains the token.
+    uvicorn.run(create_app(settings), host="0.0.0.0", port=settings.port, access_log=False, log_level="warning")
 
 
 if __name__ == "__main__":
