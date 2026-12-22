@@ -188,6 +188,13 @@ def test_topology_without_gateway(phone):
     assert (t["nodes"][0]["id"], t["nodes"][0]["name"]) == (0, "Router") and t["links"][0]["source"] == 0
 
 
+def test_topology_shows_the_network_of_the_last_scan(home):
+    home.scan(5, TV, cidr="10.0.0.0/24", gateway=None)
+    assert [n["name"] for n in home.get("/topology")["nodes"]] == ["Router", "Samsung-TV"]
+    home.scan(6, ROUTER, TV)
+    assert len(home.get("/topology")["nodes"]) == 3
+
+
 def test_vendors(phone):
     assert phone.get("/vendors/f0-d1-a9-12-34-56") == {"mac": "F0:D1:A9:12:34:56", "vendor": "Apple", "private": False}
     assert phone.get("/vendors/F2:D1:A9:12:34:56") == {"mac": "F2:D1:A9:12:34:56", "vendor": None, "private": True}

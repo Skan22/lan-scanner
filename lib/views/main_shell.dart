@@ -42,15 +42,20 @@ class _MainShellState extends State<MainShell> {
           children: [
             if (hub.banner case final alert?) _HubBanner(alert: alert, onClose: hub.dismissBanner),
             Expanded(
-              child: IndexedStack(
-                index: _currentIndex,
-                children: [
-                  DashboardScreen(controller: c, hub: hub, onScan: () => setState(() => _currentIndex = 2)),
-                  MapScreen(controller: c, hub: hub, active: _currentIndex == 1),
-                  ScanScreen(controller: c),
-                  HistoryScreen(controller: c),
-                  SettingsScreen(controller: c, hub: hub),
-                ],
+              // The banner already sits under the status bar: the page below must not leave room for it again.
+              child: MediaQuery.removePadding(
+                context: context,
+                removeTop: hub.banner != null,
+                child: IndexedStack(
+                  index: _currentIndex,
+                  children: [
+                    DashboardScreen(controller: c, hub: hub, onScan: () => setState(() => _currentIndex = 2)),
+                    MapScreen(controller: c, hub: hub, active: _currentIndex == 1),
+                    ScanScreen(controller: c),
+                    HistoryScreen(controller: c),
+                    SettingsScreen(controller: c, hub: hub),
+                  ],
+                ),
               ),
             ),
           ],

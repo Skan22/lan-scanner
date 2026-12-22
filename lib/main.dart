@@ -59,7 +59,8 @@ const indigo = Color(0xFF4A3FCB);
 const amber = Color(0xFFE8A33D);
 
 ThemeData appTheme(Brightness brightness) => ThemeData(
-      colorScheme: ColorScheme.fromSeed(seedColor: indigo, brightness: brightness),
+      colorScheme: ColorScheme.fromSeed(
+          seedColor: indigo, brightness: brightness, dynamicSchemeVariant: DynamicSchemeVariant.fidelity),
       useMaterial3: true,
       appBarTheme: const AppBarTheme(backgroundColor: indigo, foregroundColor: Colors.white),
       filledButtonTheme: FilledButtonThemeData(

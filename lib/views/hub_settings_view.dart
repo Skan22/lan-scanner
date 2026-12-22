@@ -101,7 +101,7 @@ class _HubSettingsScreenState extends State<HubSettingsScreen> {
           decoration: const InputDecoration(
               labelText: 'Pairing code', helperText: 'The 6 digits the hub shows when it starts', border: OutlineInputBorder()),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 16),
         TextField(
           controller: _name,
           maxLength: 40,

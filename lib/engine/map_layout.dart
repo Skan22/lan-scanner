@@ -18,7 +18,7 @@ class MapLayout {
   };
 
   /// What must fit on the screen: the last shell and a margin for its labels.
-  static const worldRadius = 3.05;
+  static const worldRadius = 2.8;
 
   final Map<String, ({DeviceType type, int slot})> _places = {};
 

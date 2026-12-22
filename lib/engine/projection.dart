@@ -36,7 +36,7 @@ class MapCamera {
   double zoom = 1;
 
   static const homeYaw = 0.5;
-  static const homePitch = 0.7; // seen a little from above
+  static const homePitch = 0.95; // seen a little from above
   static const maxPitch = 1.4; // never upside down
   static const minZoom = 0.5;
   static const maxZoom = 3.0;

@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlmodel import Session, col, select
 
 from ..db import get_session
-from ..models import Device, Event
+from ..models import Device, Event, Scan
 from ..schemas import ErrorOut, EventOut, EventType, StatsOut, TopologyOut, UtcIn, VendorOut
 from ..services.identity import normalize_mac
 from ..services.stats import dashboard, start_of_today
@@ -29,7 +29,9 @@ def events(since: Annotated[Optional[UtcIn], Query(description="Only events afte
 
 @router.get("/topology", response_model=TopologyOut, summary="Nodes and links of the 3D map")
 def topology(session: Session = Depends(get_session)):
-    return build_topology(list(session.exec(select(Device).order_by(col(Device.id)))))
+    """The network of the most recent scan: a hub that moved between two Wi-Fi shows only one at a time."""
+    current = select(Scan.cidr).order_by(col(Scan.at).desc(), col(Scan.id).desc()).limit(1).scalar_subquery()
+    return build_topology(list(session.exec(select(Device).where(Device.network == current).order_by(col(Device.id)))))
 
 
 @router.get("/vendors/{mac}", response_model=VendorOut, summary="Who made this device?",
