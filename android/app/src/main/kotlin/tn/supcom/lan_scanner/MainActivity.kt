@@ -23,6 +23,7 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "wifi" -> result.success(wifiAddress())
+                    "deviceName" -> result.success("${Build.MANUFACTURER} ${Build.MODEL}")
                     "multicastLock" -> {
                         setMulticastLock(call.arguments as Boolean)
                         result.success(null)

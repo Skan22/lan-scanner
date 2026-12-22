@@ -73,4 +73,25 @@ void main() {
     expect(await prober.tcp('127.0.0.1', closedPort), isTrue);
     await server.close();
   });
+
+  test('inspect: open ports only, and the time of the fastest answer', () async {
+    final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    final details = await Prober(ports: [server.port]).inspect('127.0.0.1');
+    expect(details.openPorts, contains(server.port));
+    expect(details.latencyMs, inInclusiveRange(0, 1000));
+    await server.close();
+  });
+
+  test('ping time in Linux, Windows and French Windows output', () {
+    expect(Prober.parsePingTime('64 bytes from 10.0.0.1: icmp_seq=1 ttl=64 time=12.6 ms'), 13);
+    expect(Prober.parsePingTime('Reply from 10.0.0.1: bytes=32 time<1ms TTL=64'), 1);
+    expect(Prober.parsePingTime('octets=32 temps=7 ms TTL=64'), 7);
+    expect(Prober.parsePingTime('Request timed out.'), isNull);
+  });
+
+  test('the sweep names each address as soon as it answers', () async {
+    final found = <String>[];
+    await FakeProber({'10.0.0.90', '10.0.0.3'}).sweep(ips, onFound: found.add);
+    expect(found, ['10.0.0.3', '10.0.0.90']);
+  });
 }

@@ -4,6 +4,7 @@ import '../controllers/scan_controller.dart';
 import '../main.dart';
 import '../models/device.dart';
 import '../models/device_event.dart';
+import '../widgets/empty_state.dart';
 
 /// History tab: every scan and every device that came, left or changed IP.
 class HistoryScreen extends StatelessWidget {
@@ -15,9 +16,12 @@ class HistoryScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final events = controller.events;
     return Scaffold(
-      appBar: AppBar(title: const Text('History'), backgroundColor: indigo, foregroundColor: Colors.white),
+      appBar: AppBar(title: const Text('History')),
       body: events.isEmpty
-          ? const Center(child: Text('No history yet. Run a scan.'))
+          ? const Center(
+              child: SingleChildScrollView(
+                  child: EmptyState(
+                      icon: Icons.history, title: 'No history yet', text: 'Run a scan: joins, leaves and renames appear here.')))
           : ListView.separated(
               padding: const EdgeInsets.all(8),
               itemCount: events.length,
@@ -37,13 +41,14 @@ class EventTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final name = controller.deviceById(event.deviceId)?.name ?? 'A device';
+    final main = Theme.of(context).colorScheme.primary;
     final (icon, color, title) = switch (event.type) {
       EventType.newDevice => (Icons.fiber_new, amber, 'New device: $name'),
       EventType.joined => (Icons.login, Colors.green.shade700, '$name joined'),
       EventType.left => (Icons.logout, Colors.grey.shade600, '$name left'),
-      EventType.ipChanged => (Icons.swap_horiz, indigo, '$name changed IP'),
-      EventType.renamed => (Icons.edit, indigo, 'Renamed'),
-      EventType.scan => (Icons.radar, indigo, 'Scan finished'),
+      EventType.ipChanged => (Icons.swap_horiz, main, '$name changed IP'),
+      EventType.renamed => (Icons.edit, main, 'Renamed'),
+      EventType.scan => (Icons.radar, main, 'Scan finished'),
     };
     return ListTile(
       leading: CircleAvatar(backgroundColor: color.withAlpha(30), child: Icon(icon, color: color)),

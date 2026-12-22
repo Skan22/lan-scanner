@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lan_scanner/data/device_repository.dart';
 import 'package:lan_scanner/models/device.dart';
@@ -96,5 +98,39 @@ void main() {
     await repo.setSetting('notifications', 'true');
     await repo.setSetting('notifications', 'false');
     expect(await repo.getSetting('notifications'), 'false');
+  });
+
+  test('update from app 1.0.0: devices, names and events are kept', () async {
+    sqfliteFfiInit();
+    await databaseFactoryFfi.deleteDatabase(inMemoryDatabasePath);
+    final dir = await Directory.systemTemp.createTemp('lan_scanner_v1');
+    final path = '${dir.path}/v1.db';
+    final old = await databaseFactoryFfi.openDatabase(path, options: OpenDatabaseOptions(version: 1, onCreate: (db, _) async {
+      // The tables exactly as version 1.0.0 created them.
+      await db.execute('CREATE TABLE devices(id TEXT PRIMARY KEY, ip TEXT NOT NULL, mac TEXT, hostname TEXT, vendor TEXT, '
+          'label TEXT, first_seen INTEGER NOT NULL, last_seen INTEGER NOT NULL, is_online INTEGER NOT NULL, '
+          'is_new INTEGER NOT NULL, trusted INTEGER NOT NULL DEFAULT 0)');
+      await db.execute('CREATE TABLE events(id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT NOT NULL, at INTEGER NOT NULL, '
+          'device_id TEXT, detail TEXT)');
+      await db.execute('CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT NOT NULL)');
+    }));
+    await old.insert('devices', {'id': 'ip:192.168.1.10', 'ip': '192.168.1.10', 'label': "Dad's phone",
+        'first_seen': 1, 'last_seen': 2, 'is_online': 1, 'is_new': 0, 'trusted': 1});
+    await old.insert('events', {'type': 'joined', 'at': 2, 'device_id': 'ip:192.168.1.10', 'detail': ''});
+    await old.close();
+
+    final repo = await DeviceRepository.open(factory: databaseFactoryFfi, path: path);
+    final device = (await repo.loadDevices()).single;
+    expect([device.name, device.trusted, device.openPorts, device.latencyMs], ["Dad's phone", true, isEmpty, isNull]);
+    expect((await repo.loadEvents()).single.type, EventType.joined);
+    device
+      ..openPorts = [80, 443]
+      ..latencyMs = 5;
+    await repo.saveDevice(device);
+    expect((await repo.loadDevices()).single.openPorts, [80, 443]);
+    await repo.addToOutbox('{}');
+    expect((await repo.loadOutbox()).single.payload, '{}');
+    await repo.db.close();
+    await dir.delete(recursive: true);
   });
 }

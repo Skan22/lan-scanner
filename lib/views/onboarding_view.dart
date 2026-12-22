@@ -15,24 +15,33 @@ class OnboardingScreen extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Spacer(),
-              const CircleAvatar(
-                radius: 40,
-                backgroundColor: indigo,
-                child: Icon(Icons.radar, size: 44, color: Colors.white),
+              Expanded(
+                child: Center(
+                  // Scrolls when the phone uses very large text.
+                  child: SingleChildScrollView(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const CircleAvatar(
+                          radius: 40,
+                          backgroundColor: indigo,
+                          child: Icon(Icons.radar, size: 44, color: Colors.white),
+                        ),
+                        const SizedBox(height: 24),
+                        Text('Who is on my network?', style: Theme.of(context).textTheme.headlineMedium),
+                        const SizedBox(height: 24),
+                        const _Point(Icons.wifi_find, 'Finds every device connected to your Wi-Fi.'),
+                        const _Point(Icons.lock_outline, 'No account, no cloud. Everything stays on this phone.'),
+                        const _Point(Icons.notifications_active_outlined,
+                            'Warns you when a new device joins. Android will ask you to allow notifications.'),
+                        const _Point(Icons.location_on_outlined,
+                            'Android also asks for Location: only to read your Wi-Fi name. Your position is never read.'),
+                      ],
+                    ),
+                  ),
+                ),
               ),
-              const SizedBox(height: 24),
-              Text('Who is on my network?', style: Theme.of(context).textTheme.headlineMedium),
-              const SizedBox(height: 24),
-              const _Point(Icons.wifi_find, 'Finds every device connected to your Wi-Fi.'),
-              const _Point(Icons.lock_outline, 'No account, no cloud. Everything stays on this phone.'),
-              const _Point(Icons.notifications_active_outlined,
-                  'Warns you when a new device joins. Android will ask you to allow notifications.'),
-              const _Point(Icons.location_on_outlined,
-                  'Android also asks for Location: only to read your Wi-Fi name. Your position is never read.'),
-              const Spacer(),
               SizedBox(
                 width: double.infinity,
                 child: FilledButton.icon(
@@ -66,7 +75,7 @@ class _Point extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, color: indigo),
+          Icon(icon, color: Theme.of(context).colorScheme.primary),
           const SizedBox(width: 12),
           Expanded(child: Text(text, style: const TextStyle(fontSize: 16))),
         ],
