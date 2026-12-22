@@ -40,4 +40,23 @@ void main() {
     expect(find.text('Living room TV'), findsWidgets);
     expect(controller.events.first.type, EventType.renamed);
   });
+
+  testWidgets('automatic monitoring scans now, every 5 minutes, and stops when switched off', (tester) async {
+    final controller = ScanController(scanner: DemoScanner())..onboarded = true;
+    int scans() => controller.events.where((e) => e.type == EventType.scan).length;
+    await tester.pumpWidget(LanScannerApp(controller: controller));
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Automatic monitoring'));
+    await tester.pump(const Duration(seconds: 2)); // the demo scan takes ~0.7 s
+    expect(scans(), 1);
+    await tester.pump(ScanController.monitorInterval);
+    await tester.pump(const Duration(seconds: 2));
+    expect(scans(), 2);
+
+    await tester.tap(find.text('Automatic monitoring'));
+    await tester.pump(ScanController.monitorInterval * 2);
+    expect(scans(), 2);
+  });
 }

@@ -33,8 +33,8 @@ class MainActivity : FlutterActivity() {
             }
     }
 
-    /** IPv4 address + prefix of the Wi-Fi network, even when mobile data is the default network. */
-    private fun wifiAddress(): Map<String, Any>? {
+    /** IPv4 address, prefix and router (gateway) of the Wi-Fi network, even when mobile data is the default network. */
+    private fun wifiAddress(): Map<String, Any?>? {
         val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         @Suppress("DEPRECATION")
         val wifi = cm.allNetworks.firstOrNull {
@@ -42,9 +42,14 @@ class MainActivity : FlutterActivity() {
         }
         // Route our sockets through Wi-Fi: on a Wi-Fi without internet, Android would use mobile data.
         cm.bindProcessToNetwork(wifi)
-        val link = wifi?.let { cm.getLinkProperties(it) }?.linkAddresses
-            ?.firstOrNull { it.address is Inet4Address } ?: return null
-        return mapOf("ip" to link.address.hostAddress!!, "prefix" to link.prefixLength)
+        val properties = wifi?.let { cm.getLinkProperties(it) } ?: return null
+        val link = properties.linkAddresses.firstOrNull { it.address is Inet4Address } ?: return null
+        val gateway = properties.routes.firstOrNull { it.isDefaultRoute && it.gateway is Inet4Address }?.gateway
+        return mapOf(
+            "ip" to link.address.hostAddress!!,
+            "prefix" to link.prefixLength,
+            "gateway" to gateway?.hostAddress,
+        )
     }
 
     /** Without this lock many Wi-Fi chips drop multicast packets, so mDNS/SSDP get no answers. */

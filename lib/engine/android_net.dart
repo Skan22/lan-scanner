@@ -9,10 +9,12 @@ class AndroidNet {
 
   static bool get isAndroid => !kIsWeb && Platform.isAndroid;
 
-  /// The Wi-Fi address and prefix (e.g. 192.168.1.23 and 24), or null when Wi-Fi is not connected.
-  static Future<({String ip, int prefix})?> wifi() async {
+  /// The Wi-Fi address, prefix and router (e.g. 192.168.1.23, 24, 192.168.1.1), or null when Wi-Fi is not connected.
+  static Future<({String ip, int prefix, String? gateway})?> wifi() async {
     final m = await _channel.invokeMapMethod<String, Object>('wifi');
-    return m == null ? null : (ip: m['ip'] as String, prefix: m['prefix'] as int);
+    return m == null
+        ? null
+        : (ip: m['ip'] as String, prefix: m['prefix'] as int, gateway: m['gateway'] as String?);
   }
 
   static Future<void> multicastLock(bool on) async {

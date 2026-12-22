@@ -1,13 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:multicast_dns/multicast_dns.dart';
 
 import '../data/oui_lookup_service.dart';
 
 /// Finds a human name for each address. The display order is:
-/// user label → mDNS name → SSDP (UPnP) name → reverse DNS (often the DHCP hostname) → vendor → IP.
+/// user label → mDNS name → SSDP (UPnP) name → reverse DNS (often the DHCP hostname) → NetBIOS (Windows PCs) → vendor → IP.
 class NamingLadder {
   NamingLadder(this.oui);
 
@@ -18,18 +19,19 @@ class NamingLadder {
   /// Step 1 of the ladder: the maker, from the MAC prefix.
   String? vendorFor(String? mac) => oui.vendorFor(mac);
 
-  /// Hostnames for many addresses at once: mDNS, then SSDP, then reverse DNS for the rest.
+  /// Hostnames for many addresses at once: mDNS, then SSDP, then reverse DNS and NetBIOS for the rest.
   Future<Map<String, String>> hostnames(List<String> ips,
       {Duration timeout = const Duration(seconds: 2)}) async {
     // Both are multicast and wait `timeout` for answers: ask in parallel.
     final multicast = await Future.wait([_mdnsNames(ips, timeout), _ssdpNames(ips.toSet(), timeout)]);
     final names = {...multicast[1], ...multicast[0]}; // mDNS wins over SSDP
     final missing = ips.where((ip) => !names.containsKey(ip)).toList();
+    final netbios = netbiosNames(missing.toSet(), timeout); // runs while reverse DNS waits
     final reverse = await Future.wait(missing.map((ip) => reverseDns(ip, timeout)));
     for (var i = 0; i < missing.length; i++) {
       if (reverse[i] != null) names[missing[i]] = reverse[i]!;
     }
-    return names;
+    return {...await netbios, ...names}; // reverse DNS wins over NetBIOS
   }
 
   static Future<String?> reverseDns(String ip, Duration timeout) async {
@@ -39,6 +41,53 @@ class NamingLadder {
     } catch (_) {
       return null;
     }
+  }
+
+  /// NetBIOS "node status" question: "which names do you have?". Always the same 50 bytes.
+  static final _netbiosQuery = [
+    0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, // header: one question
+    32, ...'CK'.codeUnits, ...('A' * 30).codeUnits, 0, // the name "*", encoded
+    0, 0x21, 0, 1, // type NBSTAT, class IN
+  ];
+
+  /// Asks each address for its Windows computer name (UDP port 137).
+  static Future<Map<String, String>> netbiosNames(Set<String> ips, Duration timeout) async {
+    final names = <String, String>{};
+    if (ips.isEmpty) return names;
+    RawDatagramSocket? socket;
+    try {
+      final s = socket = await RawDatagramSocket.bind(InternetAddress.anyIPv4, 0);
+      s.listen((event) {
+        final packet = event == RawSocketEvent.read ? s.receive() : null;
+        if (packet == null || !ips.contains(packet.address.address)) return;
+        final name = netbiosName(packet.data);
+        if (name != null) names[packet.address.address] = name;
+      }, onError: (_) {}); // Windows reports a closed port here: that host just has no name
+      for (final ip in ips) {
+        s.send(_netbiosQuery, InternetAddress(ip), 137);
+      }
+      await Future<void>.delayed(timeout);
+    } catch (_) {
+      // UDP refused: no NetBIOS names, the other steps still count.
+    } finally {
+      socket?.close();
+    }
+    return names;
+  }
+
+  /// The computer name in a node status answer: the entry with suffix 0 that is not a group (workgroup).
+  static String? netbiosName(Uint8List data) {
+    const count = 56, entrySize = 18; // 15 characters, 1 suffix byte, 2 flag bytes
+    if (data.length <= count || data[46] != 0 || data[47] != 0x21) return null;
+    for (var i = 0; i < data[count]; i++) {
+      final start = count + 1 + i * entrySize;
+      if (start + entrySize > data.length) return null;
+      final isGroup = data[start + 16] & 0x80 != 0;
+      if (data[start + 15] != 0 || isGroup) continue;
+      final name = String.fromCharCodes(data, start, start + 15).trim();
+      return RegExp(r'^[\x20-\x7E]+$').hasMatch(name) ? name : null;
+    }
+    return null;
   }
 
   /// Asks the LAN "who is 192.168.1.10?" over multicast DNS (Apple, Chromecast, printers answer).

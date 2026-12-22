@@ -21,6 +21,12 @@ class SettingsScreen extends StatelessWidget {
             title: const Text('Scan when the app opens'),
           ),
           SwitchListTile(
+            value: c.monitoring,
+            onChanged: c.setMonitoring,
+            title: const Text('Automatic monitoring'),
+            subtitle: Text('Scan every ${ScanController.monitorInterval.inMinutes} minutes while the app is open.'),
+          ),
+          SwitchListTile(
             value: c.notificationsEnabled,
             onChanged: c.setNotifications,
             title: const Text('New device alerts'),

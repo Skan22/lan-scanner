@@ -38,13 +38,14 @@ Your router's admin page is ugly, slow, and shows cryptic names. **LAN Scanner**
 | | Feature | How it works |
 |---|---|---|
 | **Scan** | Full subnet sweep | Reads the phone's Wi-Fi address, computes the subnet, then probes every host in parallel (ICMP ping + TCP connects on 9 common ports) |
-| **Naming** | Friendly device names | A "naming ladder": your own label → mDNS → SSDP/UPnP → reverse DNS → hardware vendor (MAC prefix lookup over a 40 000-entry OUI table) → IP |
+| **Naming** | Friendly device names | A "naming ladder": your own label → mDNS → SSDP/UPnP → reverse DNS → NetBIOS (Windows PCs) → hardware vendor (MAC prefix lookup over a 40 000-entry OUI table) → IP. The router and this phone are labelled |
 | **Alerts** | New-device notifications | Any untrusted device that joins triggers a local notification. Tap **"It's mine"** to stop alerts for that device |
+| **Monitoring** | Automatic scans | Optional switch in Settings (off by default): one scan now, then one every 5 minutes while the app is open |
 | **History** | Timeline of changes | New device, joined, left, IP changed, renamed, scan finished, all stored and browsable |
 | **Smart presence** | No false "left" events | A device must miss **2 scans in a row** before it is marked offline (phones and IoT radios sleep) |
 | **Baseline** | No alert storm on day one | The first scan marks the existing network as trusted, so only *later* arrivals are flagged |
 | **Manage** | Rename, trust, delete | Per-device detail page with MAC, vendor, hostname, first/last seen |
-| **Settings** | Scan on launch, alerts on/off | Plus one-tap history wipe that keeps your device names |
+| **Settings** | Scan on launch, automatic monitoring, alerts on/off | Plus one-tap history wipe that keeps your device names |
 | **Privacy** | Zero network egress | The app never talks to the internet. Location permission is requested only because Android requires it to read the Wi-Fi name |
 
 ---
@@ -87,7 +88,7 @@ flowchart TB
     subgraph ENGINE["Scan engine · lib/engine"]
         SCAN[NetworkScanner]
         PROBE["Prober<br/>ping + TCP"]
-        NAME["NamingLadder<br/>mDNS, SSDP, rDNS"]
+        NAME["NamingLadder<br/>mDNS, SSDP, rDNS, NetBIOS"]
         SUB[SubnetCalculator]
         DIFF[DiffEngine]
         SCAN --> PROBE
@@ -156,7 +157,7 @@ sequenceDiagram
     P-->>S: addresses that answered
     S->>P: readArpTable() (MACs, when Android allows it)
     S->>N: hostnames(alive) + vendorFor(mac)
-    N-->>S: names (mDNS → SSDP → reverse DNS)
+    N-->>S: names (mDNS → SSDP → reverse DNS → NetBIOS)
     S-->>C: ScanResult(cidr, ssid, hosts)
     C->>C: merge into known devices, apply the 2-missed-scans rule
     C->>C: DiffEngine → new / joined / left / IP changed
@@ -181,7 +182,9 @@ flowchart LR
     D -- yes --> Z
     D -- no --> E{Reverse DNS<br/>DHCP hostname?}
     E -- yes --> Z
-    E -- no --> F{MAC prefix in<br/>the OUI table?}
+    E -- no --> H{NetBIOS<br/>Windows name?}
+    H -- yes --> Z
+    H -- no --> F{MAC prefix in<br/>the OUI table?}
     F -- yes --> Z
     F -- no --> G[Fallback: IP address] --> Z
 
@@ -351,12 +354,12 @@ flutter analyze                           # static analysis
 |---|---|
 | `subnet_test.dart` | CIDR parsing, netmask conversion, host ranges (/16, /23, /24, /30, /31, /32), invalid input |
 | `prober_test.dart` | Concurrency cap, results in sweep order with progress, "ping or any port answers = alive", refused TCP = a machine is there |
-| `naming_ladder_test.dart` | Vendor from MAC prefix, random private MACs, hostname cleanup, SSDP `LOCATION` and UPnP `friendlyName` parsing |
+| `naming_ladder_test.dart` | Vendor from MAC prefix, random private MACs, hostname cleanup, SSDP `LOCATION` and UPnP `friendlyName` parsing, NetBIOS answers, router and phone labels |
 | `diff_test.dart` | Baseline scan creates no events; new / joined / left / IP-changed detection |
 | `device_test.dart` | Name priority, identity key, private-MAC detection, database round-trip, "time ago" |
 | `device_repository_test.dart` | Save and reload a scan, atomic rename, no half-written scans, history wipe keeps devices, trust and settings persistence |
 | `scan_controller_test.dart` | Baseline, new-device alerts, the 2-missed-scans rule, rename limits, trust, duplicate-device handling, alerts off |
-| `widget_test.dart` | Onboarding then scan fills the list; device detail and rename |
+| `widget_test.dart` | Onboarding then scan fills the list; device detail and rename; automatic monitoring |
 | `live_scan_test.dart` | *Opt-in:* real sweep of your own LAN (`LIVE=1 flutter test test/live_scan_test.dart`), skipped by default |
 
 ---
@@ -381,6 +384,7 @@ flutter analyze                           # static analysis
 
 - **MAC addresses are hidden on Android 10+.** The app then falls back to hostname or IP as the device identity, and the vendor can't be looked up. The detail page says *"Hidden by Android"*.
 - **Random "private" MACs** (iOS, recent Android) carry no vendor information by design. The app labels them as such.
+- Alerts come only from scans made **while the app is open**; scanning with the app closed is planned.
 - Networks larger than a `/22` are limited to your own `/24` to keep a scan around 20 seconds.
 - Wi-Fi networks with **client isolation** hide other devices from the phone.
 - Android only. There is no iOS target.

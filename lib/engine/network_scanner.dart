@@ -35,12 +35,14 @@ class NetworkScanner {
   Future<ScanResult> scan(Progress onProgress) async {
     final info = NetworkInfo();
     final String ip;
+    String? gateway;
     SubnetCalculator subnet;
     if (AndroidNet.isAndroid) {
       // network_info_plus gives the default network's IP: mobile data when the Wi-Fi has no internet.
       final wifi = await AndroidNet.wifi();
       if (wifi == null) throw NoWifiException();
       ip = wifi.ip;
+      gateway = wifi.gateway;
       subnet = SubnetCalculator.fromCidr('${wifi.ip}/${wifi.prefix}');
     } else {
       final wifiIp = await info.getWifiIP();
@@ -56,8 +58,21 @@ class NetworkScanner {
     final rawSsid = (await info.getWifiName())?.replaceAll('"', '');
     final ssid = (rawSsid == null || rawSsid.isEmpty || rawSsid == '<unknown ssid>') ? 'Wi-Fi' : rawSsid;
 
-    return ScanResult(cidr: subnet.cidr, ssid: ssid, hosts: await scanSubnet(subnet, onProgress));
+    final hosts = await scanSubnet(subnet, onProgress);
+    return ScanResult(cidr: subnet.cidr, ssid: ssid, hosts: nameOwnHosts(hosts, ownIp: ip, gateway: gateway));
   }
+
+  /// The two devices we can always recognise: this phone, and the router (the Wi-Fi's gateway).
+  static List<FoundHost> nameOwnHosts(List<FoundHost> hosts, {required String ownIp, String? gateway}) => [
+        for (final h in hosts)
+          if (h.ip == ownIp)
+            FoundHost(ip: h.ip, mac: h.mac, vendor: h.vendor, hostname: 'This phone')
+          else if (h.ip == gateway)
+            // Never just "Router": the name is the device's identity, and every network has a router.
+            FoundHost(ip: h.ip, mac: h.mac, vendor: h.vendor, hostname: 'Router (${h.hostname ?? h.ip})')
+          else
+            h,
+      ];
 
   Future<List<FoundHost>> scanSubnet(SubnetCalculator subnet, Progress onProgress) async {
     final alive = await prober.sweep(subnet.hosts(), onProgress: onProgress);

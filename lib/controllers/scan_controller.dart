@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../data/device_repository.dart';
@@ -16,6 +18,7 @@ class ScanController extends ChangeNotifier {
 
   static const missThreshold = 2; // missed scans in a row before a device is "left"
   static const maxLabelLength = 30;
+  static const monitorInterval = Duration(minutes: 5);
 
   final Map<String, Device> _devices = {};
   final List<DeviceEvent> _events = [];
@@ -32,6 +35,8 @@ class ScanController extends ChangeNotifier {
   bool onboarded = false;
   bool notificationsEnabled = true;
   bool scanOnStart = true;
+  bool monitoring = false;
+  Timer? _monitorTimer;
 
   Future<void> load() async {
     final repo = repository;
@@ -44,6 +49,8 @@ class ScanController extends ChangeNotifier {
     onboarded = await repo.getSetting('onboarded') == 'true';
     notificationsEnabled = await repo.getSetting('notifications') != 'false';
     scanOnStart = await repo.getSetting('scan_on_start') != 'false';
+    monitoring = await repo.getSetting('monitoring') == 'true';
+    _restartMonitor();
     notifyListeners();
   }
 
@@ -208,6 +215,20 @@ class ScanController extends ChangeNotifier {
 
   Future<void> setNotifications(bool value) => _setting('notifications', value, () => notificationsEnabled = value);
   Future<void> setScanOnStart(bool value) => _setting('scan_on_start', value, () => scanOnStart = value);
+
+  /// Automatic monitoring: one scan now, then one every [monitorInterval].
+  Future<void> setMonitoring(bool value) async {
+    await _setting('monitoring', value, () => monitoring = value);
+    _restartMonitor();
+    if (monitoring) unawaited(runScan());
+  }
+
+  // shortcut: a Dart timer only runs while the app is open; use WorkManager to scan with the app closed.
+  void _restartMonitor() {
+    _monitorTimer?.cancel();
+    _monitorTimer = monitoring ? Timer.periodic(monitorInterval, (_) => runScan()) : null;
+  }
+
   Future<void> completeOnboarding() => _setting('onboarded', true, () => onboarded = true);
 
   Future<void> _setting(String key, bool value, void Function() apply) async {
